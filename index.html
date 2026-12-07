@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Greek Vocabulary Player</title>
+<link rel="manifest" href="manifest.webmanifest"><link rel="apple-touch-icon" href="apple-touch-icon.png"><meta name="theme-color" content="#0d4fa0"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Ελ λέξεις"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Commissioner:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE: calm study companion, one task: listen and repeat
@@ -25,6 +26,8 @@ h1{font-size:clamp(26px,6vw,40px);line-height:1.05;margin:0 0 6px;font-weight:80
 .resume small{display:block;font-size:13px;font-weight:600;opacity:.75}
 .resume b{font-size:18px}
 .resume span{font-weight:800;font-size:15px;white-space:nowrap}
+.offline{margin:14px 0 0;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.12);font-size:14px;color:#e6efff}
+.offline b{color:#fff}
 .home h2{font-size:15px;font-weight:600;color:#cfe0ff;margin:24px 0 10px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,140px),1fr));gap:12px}
 .topic{display:flex;flex-direction:column;align-items:flex-start;gap:6px;background:var(--card);color:var(--ink);text-align:left;padding:14px 14px 12px;border-radius:18px;min-height:124px;box-shadow:0 8px 20px rgba(0,0,0,.18);transition:transform .15s}
@@ -47,6 +50,7 @@ h1{font-size:clamp(26px,6vw,40px);line-height:1.05;margin:0 0 6px;font-weight:80
 <p class="sub">From <i>Πες το Ελληνικά</i>, Lessons 4 to 15, plus the verbs taught so far. Greek, English, then Greek again slowly. Keeps playing with the screen locked.</p>
 </header>
 <div class="home">
+<div class="offline" id="offline" hidden></div>
 <button class="resume" id="resume" hidden></button>
 <h2>Vocabulary</h2>
 <div class="grid" id="gridVocab"></div>
@@ -254,6 +258,26 @@ $('list').addEventListener('click', e => { const li = e.target.closest('li'); if
 document.addEventListener('keydown', e => { if (e.target.tagName === 'SELECT') return; if (e.key === ' ') { e.preventDefault(); au.paused ? start() : stop(); } if (e.key === 'ArrowRight') jump(idx+1); if (e.key === 'ArrowLeft') jump(idx-1); });
 
 route();
+// Offline app: register the saver and report progress on the home screen.
+const off = $('offline');
+const standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+function offMsg(d){
+  if (!d) return;
+  const ready = d.have >= d.total;
+  let html = ready ? '<b>✓ Available offline.</b> All topics and audio are saved on this device.'
+                   : `<b>Saving for offline use…</b> ${d.have} of ${d.total} files. Keep this page open for a minute.`;
+  if (ready && !standalone) html += ios ? ' Tap <b>Share → Add to Home Screen</b> to open it like an app.' : ' Use your browser menu → <b>Install app</b> or <b>Add to Home screen</b>.';
+  off.innerHTML = html; off.hidden = false;
+}
+try {
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'status') { offMsg(e.data); if (e.data.have < e.data.total) setTimeout(ask, 3000); } });
+    const ask = () => navigator.serviceWorker.ready.then(r => r.active && r.active.postMessage('status')).catch(() => {});
+    navigator.serviceWorker.register('sw.js').then(() => { off.innerHTML = '<b>Saving for offline use…</b>'; off.hidden = false; ask(); }).catch(() => {});
+    navigator.serviceWorker.addEventListener('controllerchange', ask);
+  }
+} catch (e) {}
 }
 </script>
 </body></html>
