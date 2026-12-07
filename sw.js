@@ -4,7 +4,8 @@ const CACHE = 'gv-' + VERSION;
 const ASSETS = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "10_Verbs.mp3", "11_Jobs.mp3", "12_Places.mp3", "13_Positions.mp3", "1_Colors.mp3", "2_Clothes.mp3", "3_Transport_and_Directions.mp3", "4_House_Rooms_and_Outside.mp3", "5_Weather.mp3", "6_Time_and_Hours.mp3", "7_Fruits_and_Vegetables.mp3", "8_Supermarket.mp3", "9_Home_Appliances.mp3"];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  // Always download fresh, complete copies (the browser may hold partial audio from earlier playback).
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS.map(a => new Request(a, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('gv-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
