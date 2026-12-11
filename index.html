@@ -679,7 +679,7 @@ function makeSpeak(only){
   return pick.slice(0, 10).map(it => ({it, tries: 0}));
 }
 function startSpeak(only){
-  try { prac && prac.rec && prac.rec.abort(); } catch(_) {}
+  try { prac && prac.rec && prac.rec.abort(); } catch(_) {} restoreAudio();
   prac = {kind: 'speak', qs: makeSpeak(only), n: 0, right: 0, wrong: [], listen: store.get('gv-spmode') === 'listen', only: !!only};
   renderSpeak();
 }
@@ -719,39 +719,58 @@ function renderSpeak(){
     ${p.n === 0 && !r ? `<p class="spnote">${SR ? 'The app checks which words it hears, not your accent. Speak clearly, at normal speed. It needs an internet connection and permission to use the microphone.' : 'Speech checking works in Safari and Chrome. Without it, use this tab to practise aloud and check yourself.'}</p>` : ''}`;
   if (p.listen && !showEn && !q.played) { q.played = true; setTimeout(() => sayEnglish(it), 250); }
 }
+// iPhone Safari can stop hearing the microphone after the page has played audio.
+// Before listening, unload the audio track completely; reload it when listening ends.
+let srUnloaded = null;
+function releaseAudio(){
+  try { stop(); } catch(_) {} clip = null;
+  if (!au.getAttribute('src')) return;
+  srUnloaded = {src: au.getAttribute('src'), t: au.currentTime || 0};
+  try { au.pause(); au.removeAttribute('src'); au.load(); } catch(_) {}
+}
+function restoreAudio(){
+  if (!srUnloaded) return; const s = srUnloaded; srUnloaded = null;
+  try { au.src = s.src; au.load(); const go = () => { try { au.currentTime = s.t; } catch(_) {} au.removeEventListener('loadedmetadata', go); }; au.addEventListener('loadedmetadata', go); } catch(_) {}
+}
 function listen(){
   const p = prac, q = p.qs[p.n];
-  if (p.on) { try { p.rec.stop(); } catch(_) {} return; }
-  stop(); clip = null;
-  let r; try { r = new SR(); } catch(e) { q.err = 'Speech checking is not available here.'; return renderSpeak(); }
+  if (p.on && Date.now() - (p.started || 0) < 12000) { try { p.rec.stop(); } catch(_) {} return; }
+  try { p.rec && p.rec.abort(); } catch(_) {}
+  releaseAudio();
+  let r; try { r = new SR(); } catch(e) { q.err = 'Speech checking is not available here.'; restoreAudio(); return renderSpeak(); }
   r.lang = 'el-GR'; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
-  let alts = [], err = '';
+  let alts = [], err = '', mic = false, ended = false;
+  r.onaudiostart = () => { mic = true; };
   r.onresult = e => {
     const res = e.results[e.results.length - 1];
     const full = k => [...e.results].map(x => (x[k] || x[0]).transcript).join(' ').trim();
-    alts = [...Array(res.length)].map((_, k) => full(k));
+    alts = [...Array(res.length)].map((_, k) => full(k)).filter(Boolean);
     p.interim = alts[0] || ''; const l = document.querySelector('.micl'); if (l) l.textContent = 'Listening… «' + p.interim + '»';
   };
-  r.onerror = e => { err = e.error; };
-  r.onend = () => {
-    p.on = false; clearTimeout(p.tmo); if (prac !== p) return;
+  r.onerror = e => { err = e.error || 'error'; };
+  const finish = () => {
+    if (ended) return; ended = true;
+    p.on = false; clearTimeout(p.tmo); clearTimeout(p.tmo2); restoreAudio(); if (prac !== p || p.rec !== r) return;
     if (alts.length) {
       const best = alts.map(a => judge(q.it.g, a)).sort((a, b) => b.score - a.score)[0];
       q.tries++; q.res = best; q.err = '';
       if (best.pass && !q.counted) { q.counted = true; if (q.tries === 1) p.right++; else p.right += 0.5; }
       if (!best.pass) try { navigator.vibrate && navigator.vibrate(60); } catch(_) {}
     } else {
-      q.err = err === 'not-allowed' || err === 'service-not-allowed' ? 'The microphone is blocked. Allow it for this site in your browser settings. Inside the Claude preview it is always blocked: open the GitHub link instead.'
+      q.err = (err === 'not-allowed' || err === 'service-not-allowed' ? 'The microphone is blocked. Allow it for this site in your browser settings. Inside the Claude preview it is always blocked: open the GitHub link instead.'
         : err === 'network' ? 'Speech checking needs an internet connection.'
         : err === 'audio-capture' ? 'No microphone found.'
         : err === 'language-not-supported' ? 'This browser cannot recognise Greek. Try Safari or Chrome.'
-        : 'I didn\'t hear anything. Tap the microphone and try again.';
+        : !mic ? 'The microphone did not open. Tap it again. If this keeps happening, reload the page.'
+        : 'I didn\'t hear anything. Tap the microphone, wait for the red button, then speak.') + ` (${err || 'no result'}${mic ? ', mic on' : ', mic off'})`;
     }
     renderSpeak();
   };
-  p.rec = r; p.on = true; p.interim = '';
-  try { r.start(); } catch(e) { p.on = false; q.err = 'Could not start the microphone. Try again.'; }
+  r.onend = finish;
+  p.rec = r; p.on = true; p.interim = ''; p.started = Date.now();
+  try { r.start(); } catch(e) { err = 'start-failed'; return finish(); }
   p.tmo = setTimeout(() => { try { r.stop(); } catch(_) {} }, 9000);
+  p.tmo2 = setTimeout(finish, 12000); // safety: never stay stuck on "Listening"
   renderSpeak();
 }
 function speakNext(){
@@ -791,7 +810,7 @@ function setTab(t){
   document.querySelectorAll('#ptabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === t));
   $('tabWords').hidden = t !== 'words'; $('tabPrac').hidden = t === 'words';
   if (t !== 'words') { stop(); clip = null; }
-  try { prac && prac.rec && prac.rec.abort(); } catch(_) {}
+  try { prac && prac.rec && prac.rec.abort(); } catch(_) {} restoreAudio();
   if (t === 'words') { try { au.currentTime = Math.max(0, flat[idx].c[0] - 0.03); } catch(_) {} show(false); }
   if (t === 'quiz') startRound('quiz');
   if (t === 'fill') startRound('fill');
