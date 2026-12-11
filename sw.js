@@ -1,7 +1,7 @@
 // Offline support for the Greek vocabulary player. Version changes whenever the content does.
-const VERSION = '77be4a3d8d';
+const VERSION = '25b6b9a0f1';
 const CACHE = 'gv-' + VERSION;
-const ASSETS = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "10_Verbs.mp3", "11_Jobs.mp3", "12_Places.mp3", "13_Positions.mp3", "1_Colors.mp3", "2_Clothes.mp3", "3_Transport_and_Directions.mp3", "4_House_Rooms_and_Outside.mp3", "5_Weather.mp3", "6_Time_and_Hours.mp3", "7_Fruits_and_Vegetables.mp3", "8_Supermarket.mp3", "9_Home_Appliances.mp3"];
+const ASSETS = ["./", "index.html", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "10_Verbs.mp3", "11_Jobs.mp3", "12_Places.mp3", "13_Positions.mp3", "14_Future.mp3", "1_Colors.mp3", "2_Clothes.mp3", "3_Transport_and_Directions.mp3", "4_House_Rooms_and_Outside.mp3", "5_Weather.mp3", "6_Time_and_Hours.mp3", "7_Fruits_and_Vegetables.mp3", "8_Supermarket.mp3", "9_Home_Appliances.mp3"];
 
 self.addEventListener('install', e => {
   // Always download fresh, complete copies (the browser may hold partial audio from earlier playback).
